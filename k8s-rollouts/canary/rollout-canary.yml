@@ -46,12 +46,14 @@ spec:
     canary:
       steps:
         - setWeight: 20
-        - pause: {}
+        - pause:
+            duration: 45s
         - setWeight: 40
         - pause:
-            duration: 60s
+            duration: 45s
         - setWeight: 60
-        - pause: {}
+        - pause:
+            duration: 45s
         - setWeight: 80
         - pause:
-            duration: 60s
+            duration: 45s

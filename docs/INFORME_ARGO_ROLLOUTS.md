@@ -54,8 +54,8 @@ Implementar, ejecutar y validar un mecanismo de despliegue progresivo en Kuberne
 | :--- | :--- | :--- |
 | Utilizar `Rollout` en lugar de `Deployment` | `apiVersion: argoproj.io/v1alpha1`, `kind: Rollout` | `rollout-canary.yml` y `rollout-bluegreen.yml` |
 | Estrategia Canary con incrementos del 20% | `replicas: 5` con pasos `setWeight: 20, 40, 60, 80` (1 Pod = 20%) | `k8s-rollouts/canary/rollout-canary.yml` |
-| Pausas entre etapas con duración de validación | `pause: { duration: 60s }` en 40% y 80% | `k8s-rollouts/canary/rollout-canary.yml` |
-| Mecanismo de promoción manual | `pause: {}` en 20% y 60% (Canary) + `autoPromotionEnabled: false` (Blue-Green) | Ambos Rollouts |
+| Pausas entre etapas con duración de validación | `pause: { duration: 45s }` en 20%, 40%, 60% y 80% | `k8s-rollouts/canary/rollout-canary.yml` |
+| Mecanismo de promoción manual | Botón **Promote** / `kubectl argo rollouts promote` en Canary + `autoPromotionEnabled: false` obligatorio en Blue-Green | Ambos Rollouts |
 | Imágenes diferenciadas para v1 y v2 | `textil-app:v1` (Azul), `textil-app:v2` (Verde), `textil-app:v3-error` (Rojo HTTP 500) | `Dockerfile` (`ARG APP_VERSION`) |
 | Demostración de Rollback ante problema simulado | Liberación de `textil-app:v3-error` (errores HTTP 500 en 20%) + `abort` y `undo` | Paso 6 de este informe |
 
@@ -131,15 +131,17 @@ spec:
     canary:
       steps:
         - setWeight: 20
-        - pause: {}
+        - pause:
+            duration: 45s
         - setWeight: 40
         - pause:
-            duration: 60s
+            duration: 45s
         - setWeight: 60
-        - pause: {}
+        - pause:
+            duration: 45s
         - setWeight: 80
         - pause:
-            duration: 60s
+            duration: 45s
 ```
 
 #### Rollout Blue-Green (`k8s-rollouts/blue-green/rollout-bluegreen.yml`)
@@ -258,36 +260,25 @@ minikube service rollout-canary-service
 
 > 📸 **Evidencia #3 (Captura de Pantalla):** `kubectl argo rollouts get rollout rollout-canary` con 5 Pods de `textil-app:v1` y la pantalla de **Textil-APP** en el navegador con **100% tráfico azul (v1)**.
 
-#### Paso 4: Liberar `textil-app:v2` — Etapa 20% y Pausa Manual
-Cambia la imagen del contenedor `textil-app` a la nueva versión **`textil-app:v2`**:
+#### Paso 4 y Paso 5: Liberar `textil-app:v2` — Avance Automático de 20% → 40% → 60% → 80% → 100% (con pausas de 45s)
+Cambia la imagen del contenedor `textil-app` a la nueva versión **`textil-app:v2`** y observa el progreso automático sin necesidad de meter más comandos:
 
 ```powershell
 kubectl argo rollouts set image rollout-canary textil-app=textil-app:v2
-kubectl argo rollouts get rollout rollout-canary
+kubectl argo rollouts get rollout rollout-canary --watch
 ```
 
-- **Resultado esperado:** El Rollout queda en estado **`Paused`** en el paso `1/8` (`setWeight: 20`): **1 Pod en `textil-app:v2`** (20%) y **4 Pods en `textil-app:v1`** (80%).
-- En el navegador de **Textil-APP**, haz clic en **"Reiniciar Contadores"** y observa cómo el tráfico se estabiliza en **~20% verde (`textil-app:v2`)** y **~80% azul (`textil-app:v1`)**.
+- **Avance automático por etapas:**
+  1. **20% (1 Pod v2 / 4 Pods v1):** Pausa automática de **45 segundos** para validar en tu navegador (*clic en "Reiniciar Contadores"* en Textil-APP).
+  2. **40% (2 Pods v2 / 3 Pods v1):** Pausa automática de **45 segundos**.
+  3. **60% (3 Pods v2 / 2 Pods v1):** Pausa automática de **45 segundos**.
+  4. **80% (4 Pods v2 / 1 Pod v1):** Pausa automática de **45 segundos**.
+  5. **100% (5 Pods v2):** Completa automáticamente en estado `Healthy` (100% verde).
+- *(Opcional — Promoción Manual desde el Dashboard)*: Durante cualquiera de las pausas de 45s puedes hacer clic en el botón **`PROMOTE`** en **`http://localhost:3100`** (o ejecutar `kubectl argo rollouts promote rollout-canary`) para avanzar manualmente a la siguiente etapa sin esperar los 45 segundos.
 
-> 📸 **Evidencia #4 (Captura de Pantalla):** Estado `Paused` al **20%** en consola/Dashboard y pantalla de **Textil-APP** evidenciando ~20% de peticiones atendidas por `textil-app:v2` (verde) y ~80% por `textil-app:v1` (azul).
+> 📸 **Evidencia #4 (Captura de Pantalla):** Etapa **20%** en consola/Dashboard y pantalla de **Textil-APP** evidenciando ~20% de peticiones atendidas por `textil-app:v2` (verde) y ~80% por `textil-app:v1` (azul).
 
-#### Paso 5: Promoción Manual y Validación de Pausas Temporizadas (20% → 40% → 60% → 80% → 100%)
-1. **Primera promoción manual (20% → 40% → pausa 60s → 60%):**
-   ```powershell
-   kubectl argo rollouts promote rollout-canary
-   kubectl argo rollouts get rollout rollout-canary --watch
-   ```
-   - El Rollout escala a **40%** (2 Pods v2 + 3 Pods v1) y ejecuta la **pausa de validación de 60 segundos (`duration: 60s`)**. Haz clic en *"Reiniciar Contadores"* en Textil-APP para capturar el **~40% verde**.
-   - Al terminar los 60s, avanza automáticamente a **60%** (3 Pods v2 + 2 Pods v1) y vuelve a quedar **`Paused`** esperando confirmación manual.
-
-> 📸 **Evidencia #5 (Captura de Pantalla):** Avance progresivo en **40% (pausa de 60s)** y **60% (pausa manual)** evidenciado en Argo Rollouts y en el monitor de **Textil-APP**.
-
-2. **Segunda promoción manual (60% → 80% → pausa 60s → 100%):**
-   ```powershell
-   kubectl argo rollouts promote rollout-canary
-   kubectl argo rollouts get rollout rollout-canary --watch
-   ```
-   - Avanza al **80%** (4 Pods v2 + 1 Pod v1), espera 60 segundos y completa el despliegue al **100%** en **`textil-app:v2`** (5/5 Pods verdes, estado `Healthy`).
+> 📸 **Evidencia #5 (Captura de Pantalla):** Avance progresivo automático en **40% / 60% / 80%** evidenciado en Argo Rollouts y en el monitor de **Textil-APP**.
 
 > 📸 **Evidencia #6 (Captura de Pantalla):** Despliegue completado al **100%** en **`textil-app:v2`** (5 Pods en `Healthy` y monitor de Textil-APP en **100% verde**).
 
