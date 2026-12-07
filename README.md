@@ -135,7 +135,10 @@ Textil-APP/
 │   ├── deployment.yml          # Deployment de Textil-APP (2 réplicas) + Keycloak Pod + ConfigMap
 │   ├── service.yml             # Services NodePort para Textil-APP (:30800) y Keycloak (:30081)
 │   └── hpa.yml                 # Horizontal Pod Autoscaler (Mín: 2, Máx: 5 réplicas al 50% CPU)
-├── docs/                       # Documentación adicional, informes GitOps y reportes de seguridad
+├── k8s-rollouts/               # Despliegue Progresivo con Argo Rollouts (Canary & Blue-Green)
+│   ├── canary/                 # Rollout Canary (incrementos 20%, pausas y promoción manual) + Service
+│   └── blue-green/             # Rollout Blue-Green (autoPromotionEnabled: false) + Services Active/Preview
+├── docs/                       # Documentación adicional, informes GitOps/Rollouts y reportes de seguridad
 ├── Dockerfile                  # Imagen Docker para despliegue
 ├── docker-compose.yml          # Orquestación local (PostgreSQL + Keycloak + Vault + App)
 ├── entrypoint.sh               # Script de arranque para contenedor en producción
