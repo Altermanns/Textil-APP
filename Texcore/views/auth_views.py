@@ -1,6 +1,9 @@
 """
 Authentication views - handles login, logout, and landing page.
 """
+import os
+import socket
+from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import login_required
@@ -13,10 +16,34 @@ from ..security import keycloak_manager
 from ..services.auth_service import AuthService
 
 
-@login_required
 def inicio(request):
-    """Landing page: protected to trigger SSO."""
+    """Landing page: in Rollout mode shows progressive delivery monitor; otherwise triggers SSO."""
+    if os.environ.get('ROLLOUT_MODE', 'false').lower() == 'true':
+        return render(request, 'paginas/rollout_monitor.html')
+    if not request.user.is_authenticated:
+        return redirect('keycloak_login')
     return render(request, 'paginas/inicio.html')
+
+
+def rollout_monitor(request):
+    """Live traffic distribution dashboard for Argo Rollouts (Canary & Blue-Green)."""
+    return render(request, 'paginas/rollout_monitor.html')
+
+
+def api_version(request):
+    """Returns container image version and Kubernetes Pod name for live traffic monitoring."""
+    version = os.environ.get('APP_VERSION', 'v1')
+    is_error = version == 'v3-error'
+    payload = {
+        'app': 'Textil-APP',
+        'version': version,
+        'pod': socket.gethostname(),
+        'status': 'error' if is_error else 'ok',
+        'message': 'Error crítico simulado en módulo de producción' if is_error else 'Operando normalmente',
+    }
+    response = JsonResponse(payload, status=500 if is_error else 200)
+    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    return response
 
 
 def get_dashboard_redirect(user):

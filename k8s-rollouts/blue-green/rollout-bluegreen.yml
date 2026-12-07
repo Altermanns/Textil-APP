@@ -3,34 +3,45 @@ kind: Rollout
 metadata:
   name: rollout-bluegreen
   labels:
-    app: rollout-bluegreen
+    app: textil-rollout-bluegreen
     strategy: bluegreen
 spec:
   replicas: 2
   revisionHistoryLimit: 3
   selector:
     matchLabels:
-      app: rollout-bluegreen
+      app: textil-rollout-bluegreen
   template:
     metadata:
       labels:
-        app: rollout-bluegreen
+        app: textil-rollout-bluegreen
     spec:
       containers:
-        - name: rollouts-demo
-          image: argoproj/rollouts-demo:blue
+        - name: textil-app
+          image: textil-app:v1
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
-              containerPort: 8080
+              containerPort: 8000
               protocol: TCP
+          env:
+            - name: DJANGO_SETTINGS_MODULE
+              value: "LoginCRUD.settings.production"
+            - name: DEBUG
+              value: "False"
+            - name: ROLLOUT_MODE
+              value: "true"
+            - name: GUNICORN_WORKERS
+              value: "1"
+            - name: GUNICORN_KEEP_ALIVE
+              value: "0"
           resources:
             requests:
               cpu: "50m"
-              memory: "32Mi"
+              memory: "96Mi"
             limits:
-              cpu: "100m"
-              memory: "64Mi"
+              cpu: "200m"
+              memory: "256Mi"
   strategy:
     blueGreen:
       activeService: rollout-bluegreen-active

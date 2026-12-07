@@ -11,6 +11,8 @@ from .views import (
 urlpatterns = [
     path('', auth_views.inicio, name='inicio'),
     path('inicio/', auth_views.inicio, name='inicio_slash'),
+    path('rollout-monitor/', auth_views.rollout_monitor, name='rollout_monitor'),
+    path('api/version/', auth_views.api_version, name='api_version'),
     path('login/', auth_views.login, name='login'),
     path('keycloak/login/', auth_views.keycloak_login, name='keycloak_login'),
     path('keycloak/callback/', auth_views.keycloak_callback, name='keycloak_callback'),

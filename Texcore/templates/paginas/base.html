@@ -15,6 +15,17 @@
 
   <body>
 
+    <div class="py-2 text-white text-center font-weight-bold shadow-sm" style="font-size: 0.92rem; letter-spacing: 0.3px; {% if app_version == 'v2' %}background-color: #15803d;{% elif app_version == 'v3-error' %}background-color: #b91c1c;{% else %}background-color: #1d4ed8;{% endif %}">
+      <div class="container d-flex justify-content-between align-items-center flex-wrap">
+        <span>
+          <i class="fas {% if app_version == 'v3-error' %}fa-exclamation-triangle{% elif app_version == 'v2' %}fa-check-circle{% else %}fa-cubes{% endif %} mr-1"></i>
+          Textil-APP | Imagen: <strong>textil-app:{{ app_version }}</strong>
+          {% if app_version == 'v1' %}(Versión Estable){% elif app_version == 'v2' %}(Nueva Versión v2){% elif app_version == 'v3-error' %}(FALLO CRÍTICO SIMULADO){% endif %}
+        </span>
+        <span class="badge badge-light text-dark px-2 py-1">Pod: {{ pod_name }}</span>
+      </div>
+    </div>
+
     <header class="bg-white shadow-sm">
       <nav class="navbar navbar-expand-lg navbar-light container">
         <a class="navbar-brand font-weight-bold d-flex align-items-center" href="{% url 'inicio' %}">

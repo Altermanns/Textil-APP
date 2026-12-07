@@ -1,0 +1,236 @@
+{% extends 'paginas/base.html' %}
+
+{% block titulo %}Textil-APP — Monitor Argo Rollouts{% endblock %}
+
+{% block extra_css %}
+<style>
+  .version-card { border-radius: 12px; border: none; transition: transform 0.15s ease; }
+  .v1-bg { background: linear-gradient(135deg, #1d4ed8, #2563eb); color: #fff; }
+  .v2-bg { background: linear-gradient(135deg, #15803d, #16a34a); color: #fff; }
+  .v3-bg { background: linear-gradient(135deg, #b91c1c, #dc2626); color: #fff; }
+  .tile-grid { display: flex; flex-wrap: wrap; gap: 6px; min-height: 92px; padding: 12px; background: #f8fafc; border-radius: 10px; border: 1px solid #e2e8f0; }
+  .req-tile { width: 42px; height: 32px; border-radius: 6px; color: #fff; font-size: 0.72rem; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 2px rgba(0,0,0,0.12); }
+  .tile-v1 { background-color: #2563eb; }
+  .tile-v2 { background-color: #16a34a; }
+  .tile-v3 { background-color: #dc2626; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center flex-wrap mb-4">
+  <div>
+    <h2 class="font-weight-bold mb-1">
+      <i class="fas fa-traffic-light text-primary mr-2"></i>
+      Textil-APP — Despliegue Progresivo (Argo Rollouts)
+    </h2>
+    <p class="text-muted mb-0">
+      Monitoreo de tráfico en tiempo real entre réplicas de Kubernetes (<strong>Canary 20%</strong> &amp; <strong>Blue-Green</strong>).
+    </p>
+  </div>
+  <div class="mt-2 mt-md-0">
+    <button id="btnToggle" class="btn btn-outline-primary btn-sm mr-2">
+      <i class="fas fa-pause mr-1"></i> Pausar
+    </button>
+    <button id="btnReset" class="btn btn-outline-secondary btn-sm mr-2">
+      <i class="fas fa-redo mr-1"></i> Reiniciar Contadores
+    </button>
+    <a href="/admin/" class="btn btn-dark btn-sm">
+      <i class="fas fa-cogs mr-1"></i> Ir a Admin
+    </a>
+  </div>
+</div>
+
+<div class="row mb-4">
+  <div class="col-md-4 mb-3">
+    <div class="card version-card v1-bg shadow-sm p-3">
+      <div class="d-flex justify-content-between align-items-center">
+        <div>
+          <div class="text-uppercase small" style="opacity: 0.9;">Versión Estable (v1)</div>
+          <h2 class="font-weight-bold mb-0" id="pctV1">0%</h2>
+          <small id="cntV1">0 peticiones — textil-app:v1</small>
+        </div>
+        <i class="fas fa-cube fa-2x" style="opacity: 0.75;"></i>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4 mb-3">
+    <div class="card version-card v2-bg shadow-sm p-3">
+      <div class="d-flex justify-content-between align-items-center">
+        <div>
+          <div class="text-uppercase small" style="opacity: 0.9;">Nueva Versión (v2)</div>
+          <h2 class="font-weight-bold mb-0" id="pctV2">0%</h2>
+          <small id="cntV2">0 peticiones — textil-app:v2</small>
+        </div>
+        <i class="fas fa-rocket fa-2x" style="opacity: 0.75;"></i>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4 mb-3">
+    <div class="card version-card v3-bg shadow-sm p-3">
+      <div class="d-flex justify-content-between align-items-center">
+        <div>
+          <div class="text-uppercase small" style="opacity: 0.9;">Fallo Simulado (v3-error)</div>
+          <h2 class="font-weight-bold mb-0" id="pctV3">0%</h2>
+          <small id="cntV3">0 errores HTTP 500 — textil-app:v3-error</small>
+        </div>
+        <i class="fas fa-bug fa-2x" style="opacity: 0.75;"></i>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card shadow-sm border-0 mb-4" style="border-radius: 12px;">
+  <div class="card-body">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h5 class="font-weight-bold mb-0">Distribución de Tráfico en Vivo (<span id="totalReq">0</span> peticiones)</h5>
+      <span class="badge badge-info px-2 py-1" id="lastStatus">Esperando tráfico...</span>
+    </div>
+
+    <div class="progress mb-3" style="height: 24px; border-radius: 8px;">
+      <div id="barV1" class="progress-bar" role="progressbar" style="width: 0%; background-color: #2563eb;">v1</div>
+      <div id="barV2" class="progress-bar" role="progressbar" style="width: 0%; background-color: #16a34a;">v2</div>
+      <div id="barV3" class="progress-bar" role="progressbar" style="width: 0%; background-color: #dc2626;">ERR</div>
+    </div>
+
+    <div id="tileGrid" class="tile-grid"></div>
+  </div>
+</div>
+
+<div class="card shadow-sm border-0" style="border-radius: 12px;">
+  <div class="card-body">
+    <h5 class="font-weight-bold mb-3">Pods de Kubernetes Respondiendo al Servicio</h5>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0">
+        <thead class="thead-light">
+          <tr>
+            <th>Nombre del Pod</th>
+            <th>Versión / Imagen</th>
+            <th>Estado HTTP</th>
+            <th>Peticiones</th>
+            <th>% Tráfico</th>
+          </tr>
+        </thead>
+        <tbody id="podTableBody">
+          <tr><td colspan="5" class="text-center text-muted">Recibiendo peticiones desde los Pods de Textil-APP...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    var running = true;
+    var total = 0;
+    var counts = { v1: 0, v2: 0, 'v3-error': 0 };
+    var pods = {};
+    var maxTiles = 60;
+
+    function updateUI(data, httpStatus) {
+      total++;
+      var ver = data.version || 'v1';
+      if (counts[ver] === undefined) counts[ver] = 0;
+      counts[ver]++;
+
+      var podKey = data.pod || 'desconocido';
+      if (!pods[podKey]) {
+        pods[podKey] = { version: ver, status: httpStatus, count: 0 };
+      }
+      pods[podKey].count++;
+      pods[podKey].version = ver;
+      pods[podKey].status = httpStatus;
+
+      var p1 = Math.round((counts.v1 / total) * 100);
+      var p2 = Math.round((counts.v2 / total) * 100);
+      var p3 = Math.round((counts['v3-error'] / total) * 100);
+
+      document.getElementById('pctV1').textContent = p1 + '%';
+      document.getElementById('pctV2').textContent = p2 + '%';
+      document.getElementById('pctV3').textContent = p3 + '%';
+
+      document.getElementById('cntV1').textContent = counts.v1 + ' peticiones — textil-app:v1';
+      document.getElementById('cntV2').textContent = counts.v2 + ' peticiones — textil-app:v2';
+      document.getElementById('cntV3').textContent = counts['v3-error'] + ' errores HTTP 500 — textil-app:v3-error';
+      document.getElementById('totalReq').textContent = total;
+
+      document.getElementById('barV1').style.width = p1 + '%';
+      document.getElementById('barV1').textContent = p1 > 8 ? 'v1 (' + p1 + '%)' : '';
+      document.getElementById('barV2').style.width = p2 + '%';
+      document.getElementById('barV2').textContent = p2 > 8 ? 'v2 (' + p2 + '%)' : '';
+      document.getElementById('barV3').style.width = p3 + '%';
+      document.getElementById('barV3').textContent = p3 > 8 ? 'ERR (' + p3 + '%)' : '';
+
+      var lastBadge = document.getElementById('lastStatus');
+      lastBadge.textContent = 'Última: ' + ver + ' (' + podKey + ') [HTTP ' + httpStatus + ']';
+      lastBadge.className = 'badge px-2 py-1 ' + (ver === 'v3-error' ? 'badge-danger' : (ver === 'v2' ? 'badge-success' : 'badge-primary'));
+
+      var grid = document.getElementById('tileGrid');
+      var tile = document.createElement('div');
+      tile.className = 'req-tile ' + (ver === 'v3-error' ? 'tile-v3' : (ver === 'v2' ? 'tile-v2' : 'tile-v1'));
+      tile.textContent = ver === 'v3-error' ? '500' : ver;
+      tile.title = 'Pod: ' + podKey + ' | Imagen: textil-app:' + ver + ' | HTTP ' + httpStatus;
+      grid.appendChild(tile);
+      while (grid.children.length > maxTiles) {
+        grid.removeChild(grid.firstChild);
+      }
+
+      var tbody = document.getElementById('podTableBody');
+      tbody.innerHTML = '';
+      Object.keys(pods).sort().forEach(function(k) {
+        var info = pods[k];
+        var pct = ((info.count / total) * 100).toFixed(1);
+        var badgeClass = info.version === 'v3-error' ? 'badge-danger' : (info.version === 'v2' ? 'badge-success' : 'badge-primary');
+        var tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td><code>' + k + '</code></td>' +
+          '<td><span class="badge ' + badgeClass + '">textil-app:' + info.version + '</span></td>' +
+          '<td>' + (info.status === 200 ? '<span class="text-success font-weight-bold">200 OK</span>' : '<span class="text-danger font-weight-bold">' + info.status + ' ERROR</span>') + '</td>' +
+          '<td>' + info.count + '</td>' +
+          '<td><strong>' + pct + '%</strong></td>';
+        tbody.appendChild(tr);
+      });
+    }
+
+    function poll() {
+      if (!running) return;
+      fetch('/api/version/?t=' + Date.now(), { cache: 'no-store' })
+        .then(function(res) {
+          var status = res.status;
+          return res.json().then(function(data) {
+            updateUI(data, status);
+          });
+        })
+        .catch(function() {
+          document.getElementById('lastStatus').textContent = 'Reconectando con el servicio...';
+        });
+    }
+
+    document.getElementById('btnToggle').addEventListener('click', function() {
+      running = !running;
+      this.innerHTML = running
+        ? '<i class="fas fa-pause mr-1"></i> Pausar'
+        : '<i class="fas fa-play mr-1"></i> Reanudar';
+    });
+
+    document.getElementById('btnReset').addEventListener('click', function() {
+      total = 0;
+      counts = { v1: 0, v2: 0, 'v3-error': 0 };
+      pods = {};
+      document.getElementById('tileGrid').innerHTML = '';
+      document.getElementById('podTableBody').innerHTML = '<tr><td colspan="5" class="text-center text-muted">Contadores reiniciados...</td></tr>';
+      document.getElementById('pctV1').textContent = '0%';
+      document.getElementById('pctV2').textContent = '0%';
+      document.getElementById('pctV3').textContent = '0%';
+      document.getElementById('totalReq').textContent = '0';
+      document.getElementById('barV1').style.width = '0%';
+      document.getElementById('barV2').style.width = '0%';
+      document.getElementById('barV3').style.width = '0%';
+    });
+
+    poll();
+    setInterval(poll, 350);
+  })();
+</script>
+{% endblock %}

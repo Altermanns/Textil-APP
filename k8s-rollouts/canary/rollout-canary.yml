@@ -3,34 +3,45 @@ kind: Rollout
 metadata:
   name: rollout-canary
   labels:
-    app: rollout-canary
+    app: textil-rollout-canary
     strategy: canary
 spec:
   replicas: 5
   revisionHistoryLimit: 3
   selector:
     matchLabels:
-      app: rollout-canary
+      app: textil-rollout-canary
   template:
     metadata:
       labels:
-        app: rollout-canary
+        app: textil-rollout-canary
     spec:
       containers:
-        - name: rollouts-demo
-          image: argoproj/rollouts-demo:blue
+        - name: textil-app
+          image: textil-app:v1
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
-              containerPort: 8080
+              containerPort: 8000
               protocol: TCP
+          env:
+            - name: DJANGO_SETTINGS_MODULE
+              value: "LoginCRUD.settings.production"
+            - name: DEBUG
+              value: "False"
+            - name: ROLLOUT_MODE
+              value: "true"
+            - name: GUNICORN_WORKERS
+              value: "1"
+            - name: GUNICORN_KEEP_ALIVE
+              value: "0"
           resources:
             requests:
               cpu: "50m"
-              memory: "32Mi"
+              memory: "96Mi"
             limits:
-              cpu: "100m"
-              memory: "64Mi"
+              cpu: "200m"
+              memory: "256Mi"
   strategy:
     canary:
       steps:

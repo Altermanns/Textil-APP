@@ -3,6 +3,19 @@
 # Exit on any error
 set -e
 
+# Fast startup mode for Kubernetes Rollouts
+if [ "${ROLLOUT_MODE:-false}" = "true" ]; then
+    echo "🚀 Starting Textil-APP (${APP_VERSION:-v1}) in Kubernetes Rollout mode..."
+    python manage.py migrate --noinput >/dev/null 2>&1 || true
+    exec gunicorn LoginCRUD.wsgi:application \
+        --bind 0.0.0.0:8000 \
+        --workers ${GUNICORN_WORKERS:-1} \
+        --timeout 120 \
+        --keep-alive ${GUNICORN_KEEP_ALIVE:-0} \
+        --access-logfile - \
+        --error-logfile -
+fi
+
 echo "🚀 Starting Django application with SQLite..."
 
 # Run migrations
